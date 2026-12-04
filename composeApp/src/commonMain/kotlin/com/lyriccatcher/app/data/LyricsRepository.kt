@@ -14,7 +14,13 @@ class LyricsRepository(
     private val geniusProvider = GeniusProvider(client)
     private val lrcLibProvider = LrcLibProvider(client)
     private val lyricsOvhProvider = LyricsOvhProvider(client)
-    private val urlExtractor = UrlLyricsExtractor(client, shazamProvider, geniusProvider, lrcLibProvider)
+    private val urlExtractor = UrlLyricsExtractor(
+        client = client,
+        shazamProvider = shazamProvider,
+        geniusProvider = geniusProvider,
+        lrcLibProvider = lrcLibProvider,
+        lyricsOvhProvider = lyricsOvhProvider,
+    )
 
     suspend fun search(query: String, source: LyricSource): List<LyricResult> {
         val trimmed = query.trim()

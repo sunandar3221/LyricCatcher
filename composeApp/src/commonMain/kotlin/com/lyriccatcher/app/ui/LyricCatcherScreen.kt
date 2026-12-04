@@ -26,14 +26,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -91,6 +85,14 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 800.dp
 
+        PlatformBackHandler(enabled = !isWideScreen && state.selectedResult != null) {
+            if (state.selectionMode) {
+                viewModel.toggleSelectionMode()
+            } else {
+                viewModel.clearSelectedResult()
+            }
+        }
+
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
@@ -98,7 +100,7 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.MusicNote,
+                                imageVector = AppIcons.MusicNote,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                             )
@@ -259,7 +261,7 @@ private fun SearchPane(
                         }
                     }
                     IconButton(onClick = onPaste) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = "Tempel URL")
+                        Icon(AppIcons.ContentPaste, contentDescription = "Tempel URL")
                     }
                 }
             },
@@ -433,7 +435,7 @@ private fun LyricsViewerPane(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(
-                    imageVector = Icons.Default.MusicNote,
+                    imageVector = AppIcons.MusicNote,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
                     modifier = Modifier.size(56.dp),
@@ -474,14 +476,14 @@ private fun LyricsViewerPane(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Button(onClick = onCopyAll) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Salin Semua")
             }
 
             OutlinedButton(onClick = onToggleSelectionMode) {
                 Icon(
-                    imageVector = if (state.selectionMode) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                    imageVector = if (state.selectionMode) AppIcons.CheckBox else AppIcons.CheckBoxOutlineBlank,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -491,7 +493,7 @@ private fun LyricsViewerPane(
 
             if (state.selectionMode) {
                 OutlinedButton(onClick = onSelectAllLines) {
-                    Icon(Icons.Default.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Pilih Semua")
                 }
@@ -545,7 +547,7 @@ private fun LyricsViewerPane(
                 ) {
                     if (state.selectionMode) {
                         Icon(
-                            imageVector = if (isLineSelected) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                            imageVector = if (isLineSelected) AppIcons.CheckBox else AppIcons.CheckBoxOutlineBlank,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp),

@@ -3,6 +3,13 @@ package com.lyriccatcher.app.data
 import com.lyriccatcher.app.model.LyricResult
 
 object RelevanceScorer {
+    private val stopwords = setOf(
+        "the", "a", "an", "and", "of", "to", "in", "on", "at", "by", "for", "with",
+        "feat", "ft", "lyrics", "lirik", "song", "official", "video", "audio",
+        "genius", "shazam", "translation", "translations", "indonesia", "english",
+        "romanized", "romaji",
+    )
+
     fun rankAndFilter(query: String, results: List<LyricResult>): List<LyricResult> {
         return results
             .filter { it.plainLyrics.isNotBlank() }
@@ -24,23 +31,33 @@ object RelevanceScorer {
         val combined = "$normTitle $normArtist".trim()
         val combinedRev = "$normArtist $normTitle".trim()
 
+        val rawTokens = normQuery.split(" ").filter { it.isNotBlank() }.distinct()
+        val meaningfulTokens = rawTokens.filter { it.length >= 2 && it !in stopwords }
+            .ifEmpty { rawTokens }
+
+        val titleTokens = normTitle.split(" ").filter { it.isNotBlank() }.toSet()
+        val allTokens = combined.split(" ").filter { it.isNotBlank() }.toSet()
+
+        val matchedAll = meaningfulTokens.count { it in allTokens }
+        val matchedTitle = meaningfulTokens.count { it in titleTokens }
+        val exactSub = normTitle.contains(normQuery) || combined.contains(normQuery) || combinedRev.contains(normQuery)
+
+        val hasMinimumMatch = when {
+            exactSub -> true
+            meaningfulTokens.size >= 2 -> matchedAll >= (meaningfulTokens.size + 1) / 2
+            meaningfulTokens.size == 1 -> matchedAll == 1
+            else -> false
+        }
+        if (!hasMinimumMatch) return 0
+
         var score = 0
         if (normTitle == normQuery) score += 100
         if (combined == normQuery || combinedRev == normQuery) score += 130
         if (normTitle.startsWith(normQuery) || normTitle.contains(normQuery)) score += 60
-
-        val queryTokens = normQuery.split(" ").filter { it.isNotBlank() }.toSet()
-        val titleTokens = normTitle.split(" ").filter { it.isNotBlank() }.toSet()
-        val allTokens = combined.split(" ").filter { it.isNotBlank() }.toSet()
-
-        if (queryTokens.isNotEmpty()) {
-            if (allTokens.containsAll(queryTokens)) score += 50
-            val matchedAll = queryTokens.count { it in allTokens }
-            val matchedTitle = queryTokens.count { it in titleTokens }
-            if (matchedAll > 0) {
-                score += (matchedAll * 40) / queryTokens.size
-                score += (matchedTitle * 20) / queryTokens.size
-            }
+        if (meaningfulTokens.isNotEmpty()) {
+            if (allTokens.containsAll(meaningfulTokens)) score += 50
+            score += (matchedAll * 40) / meaningfulTokens.size
+            score += (matchedTitle * 20) / meaningfulTokens.size
         }
         return score
     }

@@ -26,7 +26,6 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
-            implementation(compose.materialIconsExtended)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
@@ -68,7 +67,12 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -87,7 +91,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi)
             packageName = "LyricCatcher"
             packageVersion = "1.0.0"
-            includeAllModules = true
+            modules("java.desktop", "java.logging", "java.naming", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
 
             windows {
                 menuGroup = "LyricCatcher"

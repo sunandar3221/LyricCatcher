@@ -5,6 +5,7 @@ import com.lyriccatcher.app.model.LyricSource
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -59,7 +60,9 @@ class GeniusProvider(
         fallbackTitle: String? = null,
         fallbackArtist: String? = null,
     ): LyricResult? = runCatching {
-        val html = client.get(url).bodyAsText()
+        val response = client.get(url)
+        if (!response.status.isSuccess()) return null
+        val html = response.bodyAsText()
         val containers = HtmlUtils.extractDivsByAttribute(html, """data-lyrics-container="true"""")
             .map { HtmlUtils.htmlToPlainText(it) }
             .filter { it.isNotBlank() }

@@ -1,13 +1,14 @@
 package com.lyriccatcher.app.data
 
 import com.lyriccatcher.app.model.LyricResult
-import com.lyriccatcher.app.model.LyricSource
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -16,6 +17,7 @@ class UrlLyricsExtractor(
     private val shazamProvider: ShazamProvider,
     private val geniusProvider: GeniusProvider,
     private val lrcLibProvider: LrcLibProvider,
+    private val lyricsOvhProvider: LyricsOvhProvider,
 ) {
     private val urlRegex = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
     private val shazamIdRegex = Regex(
@@ -26,8 +28,8 @@ class UrlLyricsExtractor(
         """shazam\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:song|track)/\d+/([^/?#]+)""",
         RegexOption.IGNORE_CASE,
     )
-    private val geniusSlugRegex = Regex(
-        """genius\.com/([^/?#]+)-lyrics(?:[/?#]|$)""",
+    private val geniusPathRegex = Regex(
+        """genius\.com/([^/?#]+)(?:[/?#]|$)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -83,27 +85,61 @@ class UrlLyricsExtractor(
             geniusProvider.fetchByUrl(cleanUrl)?.let { return listOf(it) }
         }
 
-        val query = resolveBestQuery(input, cleanUrl) ?: return emptyList()
+        val rawQuery = resolveBestQuery(input, cleanUrl) ?: return emptyList()
+        val canonicalPair = resolveViaItunesSearch(rawQuery)
+        val searchQuery = canonicalPair?.let { "${it.first} ${it.second}" } ?: rawQuery
 
         val combined = coroutineScope {
-            listOf(
-                async { lrcLibProvider.search(query) },
-                async { shazamProvider.search(query) },
-                async { geniusProvider.search(query) },
-            ).awaitAll().flatten()
+            val tasks = mutableListOf(
+                async { lrcLibProvider.search(searchQuery) },
+                async { shazamProvider.search(searchQuery) },
+                async { geniusProvider.search(searchQuery) },
+            )
+            if (canonicalPair != null) {
+                tasks.add(async { lyricsOvhProvider.search("${canonicalPair.first} - ${canonicalPair.second}") })
+            }
+            tasks.awaitAll().flatten()
         }
 
-        return RelevanceScorer.rankAndFilter(query, combined)
+        return RelevanceScorer.rankAndFilter(searchQuery, combined)
             .map { it.copy(sourceUrl = it.sourceUrl ?: cleanUrl) }
     }
 
     private suspend fun resolveBestQuery(rawInput: String, cleanUrl: String): String? {
+        if (cleanUrl.contains("shazam.com", ignoreCase = true)) {
+            val trackId = shazamIdRegex.find(cleanUrl)?.groupValues?.get(1)
+            if (trackId != null) {
+                resolveViaItunesLookup(trackId)?.let { return it }
+            }
+        }
         fetchOEmbedTitle(cleanUrl)?.let { return it }
         fetchHtmlTitle(cleanUrl)?.let { return it }
         extractQueryFromUrlSlug(cleanUrl)?.let { return it }
         extractQueryFromShareText(rawInput, cleanUrl)?.let { return it }
         return null
     }
+
+    private suspend fun resolveViaItunesLookup(trackId: String): String? = runCatching {
+        val response = client.get("https://itunes.apple.com/lookup?id=$trackId")
+        if (!response.status.isSuccess()) return null
+        val root = sharedJson.parseToJsonElement(response.bodyAsText()).jsonObject
+        val first = root["results"]?.jsonArray?.firstOrNull()?.jsonObject ?: return null
+        val artist = first["artistName"]?.jsonPrimitive?.content ?: return null
+        val track = first["trackName"]?.jsonPrimitive?.content ?: return null
+        "$artist $track".trim()
+    }.getOrNull()
+
+    private suspend fun resolveViaItunesSearch(rawQuery: String): Pair<String, String>? = runCatching {
+        val encoded = HtmlUtils.encodeUrlComponent(rawQuery)
+        val response = client.get("https://itunes.apple.com/search?term=$encoded&entity=song&limit=3")
+        if (!response.status.isSuccess()) return null
+        val root = sharedJson.parseToJsonElement(response.bodyAsText()).jsonObject
+        val results = root["results"]?.jsonArray ?: return null
+        val first = results.firstOrNull()?.jsonObject ?: return null
+        val artist = first["artistName"]?.jsonPrimitive?.content ?: return null
+        val track = first["trackName"]?.jsonPrimitive?.content ?: return null
+        artist to track
+    }.getOrNull()
 
     private suspend fun fetchOEmbedTitle(url: String): String? = runCatching {
         val oembedUrl = when {
@@ -113,8 +149,9 @@ class UrlLyricsExtractor(
                 "https://www.youtube.com/oembed?url=${HtmlUtils.encodeUrlComponent(url)}&format=json"
             else -> return null
         }
-        val raw = client.get(oembedUrl).bodyAsText()
-        val json = sharedJson.parseToJsonElement(raw).jsonObject
+        val response = client.get(oembedUrl)
+        if (!response.status.isSuccess()) return null
+        val json = sharedJson.parseToJsonElement(response.bodyAsText()).jsonObject
         val title = json["title"]?.jsonPrimitive?.content ?: return null
         val author = json["author_name"]?.jsonPrimitive?.content
         val combined = if (!author.isNullOrBlank() && !title.contains(author, ignoreCase = true)) {
@@ -126,7 +163,9 @@ class UrlLyricsExtractor(
     }.getOrNull()
 
     private suspend fun fetchHtmlTitle(url: String): String? = runCatching {
-        val html = client.get(url).bodyAsText()
+        val response = client.get(url)
+        if (!response.status.isSuccess()) return null
+        val html = response.bodyAsText()
         val rawTitle = ogTitleRegex1.find(html)?.groupValues?.get(1)
             ?: ogTitleRegex2.find(html)?.groupValues?.get(1)
             ?: htmlTitleRegex.find(html)?.groupValues?.get(1)
@@ -135,9 +174,17 @@ class UrlLyricsExtractor(
     }.getOrNull()
 
     private fun extractQueryFromUrlSlug(url: String): String? {
-        geniusSlugRegex.find(url)?.groupValues?.get(1)?.let { slug ->
-            val cleaned = slug.replace('-', ' ').trim()
-            if (cleaned.length >= 3) return cleaned
+        if (url.contains("genius.com", ignoreCase = true)) {
+            geniusPathRegex.find(url)?.groupValues?.get(1)?.let { slug ->
+                val cleaned = slug
+                    .replace(Regex("""^Genius-[^-]+-translations-""", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("""-(?:english|indonesia|indonesian)-translations?$""", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("""-(?:lyrics|annotated|romanized)$""", RegexOption.IGNORE_CASE), "")
+                    .replace('-', ' ')
+                    .replace(Regex("""\s+"""), " ")
+                    .trim()
+                if (cleaned.length >= 3) return cleaned
+            }
         }
         shazamSlugRegex.find(url)?.groupValues?.get(1)?.let { slug ->
             val cleaned = slug.replace('-', ' ').trim()
