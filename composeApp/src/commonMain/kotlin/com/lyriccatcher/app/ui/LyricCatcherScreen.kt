@@ -329,7 +329,7 @@ private fun SearchPane(
 
         val listToShow = if (state.results.isNotEmpty()) state.results else state.history
         val sectionTitle = if (state.results.isNotEmpty()) {
-            "Hasil Pencarian (${state.results.size})"
+            "Hasil Pencarian (${state.results.size}) — Pilih lagu:"
         } else if (state.history.isNotEmpty()) {
             "Riwayat Terakhir"
         } else {
@@ -371,13 +371,39 @@ private fun SearchPane(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val metaParts = buildList {
+                            add(item.artist)
+                            item.album?.takeIf { it.isNotBlank() }?.let { add(it) }
+                            item.durationSeconds?.let { sec ->
+                                val m = sec / 60
+                                val s = (sec % 60).toString().padStart(2, '0')
+                                add("$m:$s")
+                            }
+                            add(item.source.displayName)
+                        }
                         Text(
-                            text = "${item.artist} • ${item.source.displayName}",
+                            text = metaParts.joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val preview = item.plainLyrics
+                            .lineSequence()
+                            .map { it.trim() }
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .joinToString(" / ")
+                        if (preview.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = preview,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

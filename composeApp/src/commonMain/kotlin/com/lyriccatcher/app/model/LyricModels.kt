@@ -18,6 +18,7 @@ data class LyricResult(
     val sourceUrl: String? = null,
     val plainLyrics: String,
     val syncedLyrics: String? = null,
+    val durationSeconds: Int? = null,
 )
 
 data class SearchState(

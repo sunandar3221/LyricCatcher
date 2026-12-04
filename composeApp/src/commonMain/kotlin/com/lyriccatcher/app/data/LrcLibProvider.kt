@@ -28,8 +28,9 @@ class LrcLibProvider(
                 sourceUrl = "https://lrclib.net",
                 plainLyrics = plain.ifBlank { stripLrcTimestamps(synced.orEmpty()) },
                 syncedLyrics = synced,
+                durationSeconds = item.duration?.toInt(),
             )
-        }.take(6)
+        }.take(10)
     }.getOrDefault(emptyList())
 
     private fun stripLrcTimestamps(lrc: String): String =
@@ -44,6 +45,7 @@ private data class LrcLibItem(
     val trackName: String = "",
     val artistName: String = "",
     val albumName: String? = null,
+    val duration: Double? = null,
     val plainLyrics: String? = null,
     val syncedLyrics: String? = null,
 )

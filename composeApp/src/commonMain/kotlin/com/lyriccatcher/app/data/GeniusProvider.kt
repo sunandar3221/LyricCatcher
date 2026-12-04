@@ -17,10 +17,6 @@ class GeniusProvider(
 ) : LyricsProvider {
     override val source: LyricSource = LyricSource.GENIUS
 
-    private val lyricsContainerRegex = Regex(
-        """<div[^>]*data-lyrics-container="true"[^>]*>([\s\S]*?)</div>""",
-        RegexOption.IGNORE_CASE,
-    )
     private val titleRegex = Regex("""<title>([^<]+)</title>""", RegexOption.IGNORE_CASE)
 
     override suspend fun search(query: String): List<LyricResult> = runCatching {
@@ -30,20 +26,25 @@ class GeniusProvider(
         val sections = root["response"]?.jsonObject?.get("sections")?.jsonArray ?: return emptyList()
 
         val songUrls = mutableListOf<Triple<String, String, String>>()
+        val seenUrls = mutableSetOf<String>()
         for (section in sections) {
             val secObj = section.jsonObject
-            if (secObj["type"]?.jsonPrimitive?.content != "song") continue
+            val secType = secObj["type"]?.jsonPrimitive?.content
+            if (secType != "song" && secType != "top_hit") continue
             val hits = secObj["hits"]?.jsonArray ?: continue
             for (hit in hits) {
-                val result = hit.jsonObject["result"]?.jsonObject ?: continue
+                val hitObj = hit.jsonObject
+                if (secType == "top_hit" && hitObj["type"]?.jsonPrimitive?.content != "song") continue
+                val result = hitObj["result"]?.jsonObject ?: continue
                 val url = result["url"]?.jsonPrimitive?.content ?: continue
+                if (!seenUrls.add(url)) continue
                 val title = result["title"]?.jsonPrimitive?.content ?: "Unknown"
                 val artist = result["primary_artist"]?.jsonObject
                     ?.get("name")?.jsonPrimitive?.content ?: "Unknown"
                 songUrls.add(Triple(url, title, artist))
-                if (songUrls.size >= 3) break
+                if (songUrls.size >= 5) break
             }
-            if (songUrls.size >= 3) break
+            if (songUrls.size >= 5) break
         }
 
         coroutineScope {
@@ -59,9 +60,9 @@ class GeniusProvider(
         fallbackArtist: String? = null,
     ): LyricResult? = runCatching {
         val html = client.get(url).bodyAsText()
-        val containers = lyricsContainerRegex.findAll(html).map { match ->
-            HtmlUtils.htmlToPlainText(match.groupValues[1])
-        }.filter { it.isNotBlank() }.toList()
+        val containers = HtmlUtils.extractDivsByAttribute(html, """data-lyrics-container="true"""")
+            .map { HtmlUtils.htmlToPlainText(it) }
+            .filter { it.isNotBlank() }
 
         val lyrics = containers.joinToString("\n\n").trim()
         if (lyrics.isBlank()) return null

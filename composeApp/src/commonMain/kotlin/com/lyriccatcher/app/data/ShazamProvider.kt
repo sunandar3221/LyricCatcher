@@ -32,7 +32,7 @@ class ShazamProvider(
 
         val keys = hits.mapNotNull { hit ->
             hit.jsonObject["track"]?.jsonObject?.get("key")?.jsonPrimitive?.content
-        }.distinct().take(4)
+        }.distinct().take(5)
 
         coroutineScope {
             keys.map { key ->

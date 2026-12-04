@@ -65,20 +65,30 @@ class LyricCatcherViewModel(
                         it.copy(
                             isLoading = false,
                             results = emptyList(),
+                            selectedResult = null,
                             errorMessage = "Lirik tidak ditemukan. Coba kata kunci lain atau ganti sumber.",
                         )
                     }
-                } else {
-                    val first = results.first()
+                } else if (results.size == 1) {
+                    val only = results.first()
                     _state.update { current ->
-                        val updatedHistory = (listOf(first) + current.history)
+                        val updatedHistory = (listOf(only) + current.history)
                             .distinctBy { it.id }
                             .take(10)
                         current.copy(
                             isLoading = false,
                             results = results,
-                            selectedResult = first,
+                            selectedResult = only,
                             history = updatedHistory,
+                            showSyncedLyrics = false,
+                        )
+                    }
+                } else {
+                    _state.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            results = results,
+                            selectedResult = null,
                             showSyncedLyrics = false,
                         )
                     }
