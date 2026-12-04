@@ -1,0 +1,187 @@
+package com.lyriccatcher.app.ui
+
+import com.lyriccatcher.app.data.LyricsRepository
+import com.lyriccatcher.app.model.LyricResult
+import com.lyriccatcher.app.model.LyricSource
+import com.lyriccatcher.app.model.SearchState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class LyricCatcherViewModel(
+    private val repository: LyricsRepository = LyricsRepository(),
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val _state = MutableStateFlow(SearchState())
+    val state: StateFlow<SearchState> = _state.asStateFlow()
+
+    private var searchJob: Job? = null
+
+    fun onQueryChange(query: String) {
+        _state.update { it.copy(query = query, errorMessage = null) }
+    }
+
+    fun onSourceSelect(source: LyricSource) {
+        _state.update { it.copy(selectedSource = source) }
+        if (_state.value.query.isNotBlank()) {
+            search()
+        }
+    }
+
+    fun handleIncomingSharedText(text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isBlank()) return
+        _state.update { it.copy(query = cleaned, errorMessage = null) }
+        search()
+    }
+
+    fun search() {
+        val query = _state.value.query.trim()
+        if (query.isBlank()) {
+            _state.update { it.copy(errorMessage = "Masukkan judul lagu, nama artis, atau tempel URL Shazam/Genius.") }
+            return
+        }
+
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            _state.update {
+                it.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                    selectionMode = false,
+                    selectedLines = emptySet(),
+                )
+            }
+            try {
+                val results = repository.search(query, _state.value.selectedSource)
+                if (results.isEmpty()) {
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            results = emptyList(),
+                            errorMessage = "Lirik tidak ditemukan. Coba kata kunci lain atau ganti sumber.",
+                        )
+                    }
+                } else {
+                    val first = results.first()
+                    _state.update { current ->
+                        val updatedHistory = (listOf(first) + current.history)
+                            .distinctBy { it.id }
+                            .take(10)
+                        current.copy(
+                            isLoading = false,
+                            results = results,
+                            selectedResult = first,
+                            history = updatedHistory,
+                            showSyncedLyrics = false,
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Gagal mengambil lirik: ${e.message ?: "Kesalahan jaringan"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun selectResult(result: LyricResult) {
+        _state.update { current ->
+            val updatedHistory = (listOf(result) + current.history)
+                .distinctBy { it.id }
+                .take(10)
+            current.copy(
+                selectedResult = result,
+                history = updatedHistory,
+                selectionMode = false,
+                selectedLines = emptySet(),
+                showSyncedLyrics = false,
+            )
+        }
+    }
+
+    fun clearSelectedResult() {
+        _state.update {
+            it.copy(
+                selectedResult = null,
+                selectionMode = false,
+                selectedLines = emptySet(),
+            )
+        }
+    }
+
+    fun toggleShowSyncedLyrics() {
+        _state.update {
+            it.copy(
+                showSyncedLyrics = !it.showSyncedLyrics,
+                selectionMode = false,
+                selectedLines = emptySet(),
+            )
+        }
+    }
+
+    fun toggleIncludeHeaderOnCopy() {
+        _state.update { it.copy(includeHeaderOnCopy = !it.includeHeaderOnCopy) }
+    }
+
+    fun toggleSelectionMode() {
+        _state.update {
+            it.copy(
+                selectionMode = !it.selectionMode,
+                selectedLines = emptySet(),
+            )
+        }
+    }
+
+    fun toggleLineSelection(index: Int) {
+        _state.update { current ->
+            val next = current.selectedLines.toMutableSet()
+            if (!next.add(index)) next.remove(index)
+            current.copy(selectedLines = next)
+        }
+    }
+
+    fun selectAllLines() {
+        val lines = currentDisplayLines()
+        _state.update { it.copy(selectedLines = lines.indices.toSet()) }
+    }
+
+    fun clearSelection() {
+        _state.update { it.copy(selectedLines = emptySet()) }
+    }
+
+    fun currentDisplayLines(): List<String> {
+        val result = _state.value.selectedResult ?: return emptyList()
+        val raw = if (_state.value.showSyncedLyrics && !result.syncedLyrics.isNullOrBlank()) {
+            result.syncedLyrics
+        } else {
+            result.plainLyrics
+        }
+        return raw.lines()
+    }
+
+    fun buildCopyText(onlySelected: Boolean): String {
+        val current = _state.value
+        val result = current.selectedResult ?: return ""
+        val lines = currentDisplayLines()
+        val body = if (onlySelected && current.selectedLines.isNotEmpty()) {
+            current.selectedLines.sorted().mapNotNull { idx -> lines.getOrNull(idx) }.joinToString("\n")
+        } else {
+            lines.joinToString("\n")
+        }
+        return if (current.includeHeaderOnCopy) {
+            "${result.title} - ${result.artist}\n\n$body"
+        } else {
+            body
+        }
+    }
+}

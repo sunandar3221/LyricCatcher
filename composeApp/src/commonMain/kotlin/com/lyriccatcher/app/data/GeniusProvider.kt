@@ -1,0 +1,86 @@
+package com.lyriccatcher.app.data
+
+import com.lyriccatcher.app.model.LyricResult
+import com.lyriccatcher.app.model.LyricSource
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+class GeniusProvider(
+    private val client: HttpClient,
+) : LyricsProvider {
+    override val source: LyricSource = LyricSource.GENIUS
+
+    private val lyricsContainerRegex = Regex(
+        """<div[^>]*data-lyrics-container="true"[^>]*>([\s\S]*?)</div>""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val titleRegex = Regex("""<title>([^<]+)</title>""", RegexOption.IGNORE_CASE)
+
+    override suspend fun search(query: String): List<LyricResult> = runCatching {
+        val encoded = HtmlUtils.encodeUrlComponent(query)
+        val raw = client.get("https://genius.com/api/search/multi?q=$encoded").bodyAsText()
+        val root = sharedJson.parseToJsonElement(raw).jsonObject
+        val sections = root["response"]?.jsonObject?.get("sections")?.jsonArray ?: return emptyList()
+
+        val songUrls = mutableListOf<Triple<String, String, String>>()
+        for (section in sections) {
+            val secObj = section.jsonObject
+            if (secObj["type"]?.jsonPrimitive?.content != "song") continue
+            val hits = secObj["hits"]?.jsonArray ?: continue
+            for (hit in hits) {
+                val result = hit.jsonObject["result"]?.jsonObject ?: continue
+                val url = result["url"]?.jsonPrimitive?.content ?: continue
+                val title = result["title"]?.jsonPrimitive?.content ?: "Unknown"
+                val artist = result["primary_artist"]?.jsonObject
+                    ?.get("name")?.jsonPrimitive?.content ?: "Unknown"
+                songUrls.add(Triple(url, title, artist))
+                if (songUrls.size >= 3) break
+            }
+            if (songUrls.size >= 3) break
+        }
+
+        coroutineScope {
+            songUrls.map { (url, title, artist) ->
+                async { fetchByUrl(url, title, artist) }
+            }.awaitAll().filterNotNull()
+        }
+    }.getOrDefault(emptyList())
+
+    suspend fun fetchByUrl(
+        url: String,
+        fallbackTitle: String? = null,
+        fallbackArtist: String? = null,
+    ): LyricResult? = runCatching {
+        val html = client.get(url).bodyAsText()
+        val containers = lyricsContainerRegex.findAll(html).map { match ->
+            HtmlUtils.htmlToPlainText(match.groupValues[1])
+        }.filter { it.isNotBlank() }.toList()
+
+        val lyrics = containers.joinToString("\n\n").trim()
+        if (lyrics.isBlank()) return null
+
+        val pageTitle = titleRegex.find(html)?.groupValues?.get(1)
+            ?.let { HtmlUtils.decodeEntities(it) }
+            ?.replace(" Lyrics | Genius Lyrics", "")
+            ?.trim()
+
+        val parsedArtist = fallbackArtist ?: pageTitle?.substringBefore(" – ")?.takeIf { it != pageTitle } ?: "Genius"
+        val parsedTitle = fallbackTitle ?: pageTitle?.substringAfter(" – ")?.trim() ?: "Lirik Genius"
+
+        LyricResult(
+            id = "genius-${url.hashCode()}",
+            title = parsedTitle,
+            artist = parsedArtist,
+            source = LyricSource.GENIUS,
+            sourceUrl = url,
+            plainLyrics = lyrics,
+        )
+    }.getOrNull()
+}
