@@ -45,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -85,7 +86,7 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 800.dp
 
-        PlatformBackHandler(enabled = !isWideScreen && state.selectedResult != null) {
+        PlatformBackHandler(enabled = !state.isWebViewMode && !isWideScreen && state.selectedResult != null) {
             if (state.selectionMode) {
                 viewModel.toggleSelectionMode()
             } else {
@@ -112,7 +113,14 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                         }
                     },
                     navigationIcon = {
-                        if (!isWideScreen && state.selectedResult != null) {
+                        if (state.isWebViewMode) {
+                            IconButton(onClick = { viewModel.closeWebView() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Kembali",
+                                )
+                            }
+                        } else if (!isWideScreen && state.selectedResult != null) {
                             IconButton(onClick = { viewModel.clearSelectedResult() }) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -121,13 +129,42 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                             }
                         }
                     },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                if (state.isWebViewMode) viewModel.closeWebView() else viewModel.openWebView()
+                            },
+                        ) {
+                            Text(if (state.isWebViewMode) "Mode Cari" else "Web Genius")
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                     ),
                 )
             },
         ) { innerPadding ->
-            if (isWideScreen) {
+            if (state.isWebViewMode) {
+                GeniusWebView(
+                    url = state.webViewUrl,
+                    onUrlChange = viewModel::onWebViewUrlChanged,
+                    onLyricsExtracted = viewModel::onWebViewLyricsCaptured,
+                    onCopyLyricsDirectly = { text, message ->
+                        if (text.isNotBlank()) {
+                            copyToClipboard(text, message)
+                        } else {
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(message)
+                            }
+                        }
+                    },
+                    onClose = viewModel::closeWebView,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                )
+            } else if (isWideScreen) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -145,6 +182,7 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                         },
                         onSourceSelect = viewModel::onSourceSelect,
                         onSelectResult = viewModel::selectResult,
+                        onOpenWebView = { viewModel.openWebView() },
                         modifier = Modifier
                             .width(380.dp)
                             .fillMaxHeight()
@@ -195,6 +233,7 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                         },
                         onSourceSelect = viewModel::onSourceSelect,
                         onSelectResult = viewModel::selectResult,
+                        onOpenWebView = { viewModel.openWebView() },
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
@@ -241,6 +280,7 @@ private fun SearchPane(
     onPaste: () -> Unit,
     onSourceSelect: (LyricSource) -> Unit,
     onSelectResult: (LyricResult) -> Unit,
+    onOpenWebView: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -286,6 +326,18 @@ private fun SearchPane(
                 Text("Mencari lirik...")
             } else {
                 Text("Cari Lirik")
+            }
+        }
+
+        if (state.query.contains("genius.com", ignoreCase = true) ||
+            state.query.contains("shazam.com", ignoreCase = true)
+        ) {
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onOpenWebView,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Buka di WebView Genius")
             }
         }
 

@@ -1,5 +1,6 @@
 package com.lyriccatcher.app.ui
 
+import com.lyriccatcher.app.data.HtmlUtils
 import com.lyriccatcher.app.data.LyricsRepository
 import com.lyriccatcher.app.model.LyricResult
 import com.lyriccatcher.app.model.LyricSource
@@ -167,6 +168,59 @@ class LyricCatcherViewModel(
 
     fun clearSelection() {
         _state.update { it.copy(selectedLines = emptySet()) }
+    }
+
+    fun openWebView(url: String? = null) {
+        val currentQuery = _state.value.query.trim()
+        val urlMatch = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE).find(currentQuery)?.value
+        val targetUrl = when {
+            !url.isNullOrBlank() -> url.trim()
+            urlMatch != null -> urlMatch.trimEnd('.', ',', ')', ']', ';', '!', '?')
+            currentQuery.isNotBlank() -> "https://genius.com/search?q=${HtmlUtils.encodeUrlComponent(currentQuery)}"
+            else -> "https://genius.com"
+        }
+        _state.update {
+            it.copy(
+                isWebViewMode = true,
+                webViewUrl = targetUrl,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun closeWebView() {
+        _state.update { it.copy(isWebViewMode = false) }
+    }
+
+    fun onWebViewUrlChanged(url: String) {
+        _state.update { it.copy(webViewUrl = url) }
+    }
+
+    fun onWebViewLyricsCaptured(title: String, artist: String, lyrics: String, url: String) {
+        val cleanLyrics = lyrics.trim()
+        if (cleanLyrics.isBlank()) return
+        val result = LyricResult(
+            id = "genius-webview-${url.hashCode()}",
+            title = title.ifBlank { "Lirik Genius" },
+            artist = artist.ifBlank { "Genius" },
+            source = LyricSource.GENIUS,
+            sourceUrl = url,
+            plainLyrics = cleanLyrics,
+        )
+        _state.update { current ->
+            val updatedHistory = (listOf(result) + current.history)
+                .distinctBy { it.id }
+                .take(10)
+            current.copy(
+                selectedResult = result,
+                history = updatedHistory,
+                isWebViewMode = false,
+                selectionMode = false,
+                selectedLines = emptySet(),
+                showSyncedLyrics = false,
+                errorMessage = null,
+            )
+        }
     }
 
     fun currentDisplayLines(): List<String> {

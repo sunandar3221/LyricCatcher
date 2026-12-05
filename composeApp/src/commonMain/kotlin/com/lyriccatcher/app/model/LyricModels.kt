@@ -33,4 +33,6 @@ data class SearchState(
     val includeHeaderOnCopy: Boolean = true,
     val selectionMode: Boolean = false,
     val selectedLines: Set<Int> = emptySet(),
+    val isWebViewMode: Boolean = false,
+    val webViewUrl: String = "https://genius.com",
 )
