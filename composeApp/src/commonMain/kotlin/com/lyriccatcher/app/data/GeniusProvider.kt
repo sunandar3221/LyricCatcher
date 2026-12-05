@@ -67,7 +67,7 @@ class GeniusProvider(
             .map { HtmlUtils.htmlToPlainText(it) }
             .filter { it.isNotBlank() }
 
-        val lyrics = containers.joinToString("\n\n").trim()
+        val lyrics = LyricsCleaner.clean(containers.joinToString("\n\n"))
         if (lyrics.isBlank()) return null
 
         val pageTitle = titleRegex.find(html)?.groupValues?.get(1)

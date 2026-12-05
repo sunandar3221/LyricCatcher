@@ -135,7 +135,7 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                                 if (state.isWebViewMode) viewModel.closeWebView() else viewModel.openWebView()
                             },
                         ) {
-                            Text(if (state.isWebViewMode) "Mode Cari" else "Web Genius")
+                            Text(if (state.isWebViewMode) "Mode Cari" else "WebView")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -329,15 +329,15 @@ private fun SearchPane(
             }
         }
 
-        if (state.query.contains("genius.com", ignoreCase = true) ||
-            state.query.contains("shazam.com", ignoreCase = true)
+        if (state.query.contains("http://", ignoreCase = true) ||
+            state.query.contains("https://", ignoreCase = true)
         ) {
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedButton(
                 onClick = onOpenWebView,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Buka di WebView Genius")
+                Text("Buka di WebView (Genius / Shazam)")
             }
         }
 

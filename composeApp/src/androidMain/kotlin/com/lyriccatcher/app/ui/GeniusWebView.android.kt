@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.lyriccatcher.app.data.LyricsCleaner
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -48,10 +49,27 @@ private const val EXTRACT_LYRICS_JS = """
 (function() {
   try {
     var rawTitle = document.title || '';
-    var cleanTitle = rawTitle.replace(/\s*Lyrics\s*\|\s*Genius.*$/i, '').replace(/\s*\|\s*Genius.*$/i, '').trim();
+    var isShazam = /shazam\.com/i.test(location.hostname);
+    var cleanTitle = rawTitle
+      .replace(/:\s*Song Lyrics.*$/i, '')
+      .replace(/\s*\|\s*Shazam.*$/i, '')
+      .replace(/\s*Lyrics\s*\|\s*Genius.*$/i, '')
+      .replace(/\s*\|\s*Genius.*$/i, '')
+      .trim();
     var parts = cleanTitle.split(/\s+[–-]\s+/);
-    var artist = parts.length >= 2 ? parts[0].trim() : 'Genius';
-    var title = parts.length >= 2 ? parts.slice(1).join(' - ').trim() : (cleanTitle || 'Lirik Genius');
+    var artist = 'Genius';
+    var title = cleanTitle || 'Lirik';
+    if (parts.length >= 2) {
+      if (isShazam) {
+        title = parts[0].trim();
+        artist = parts.slice(1).join(' - ').trim();
+      } else {
+        artist = parts[0].trim();
+        title = parts.slice(1).join(' - ').trim();
+      }
+    } else if (isShazam) {
+      artist = 'Shazam';
+    }
 
     var selected = window.getSelection ? window.getSelection().toString().trim() : '';
     if (selected && selected.length >= 10) {
@@ -75,7 +93,9 @@ private const val EXTRACT_LYRICS_JS = """
     }
 
     if (blocks.length === 0) {
-      var fallbacks = document.querySelectorAll('[data-test-id="lyrics"], .mxm-lyrics__content');
+      var fallbacks = document.querySelectorAll(
+        '[data-test-id="lyrics"], [class*="TrackPageLyrics"], [class*="Lyrics_"] p, section[class*="lyrics"] p, .mxm-lyrics__content'
+      );
       for (var f = 0; f < fallbacks.length; f++) {
         var fTxt = (fallbacks[f].innerText || fallbacks[f].textContent || '').trim();
         if (fTxt) blocks.push(fTxt);
@@ -135,7 +155,9 @@ actual fun GeniusWebView(
                 Json.parseToJsonElement(unquoted).jsonObject
             }.getOrNull() ?: return@evaluateJavascript
 
-            val lyrics = obj["lyrics"]?.jsonPrimitive?.content?.trim().orEmpty()
+            val lyrics = LyricsCleaner.clean(
+                obj["lyrics"]?.jsonPrimitive?.content?.trim().orEmpty(),
+            )
             val title = obj["title"]?.jsonPrimitive?.content?.trim().orEmpty()
             val artist = obj["artist"]?.jsonPrimitive?.content?.trim().orEmpty()
             val pageUrl = obj["url"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { addressText }
@@ -188,7 +210,17 @@ actual fun GeniusWebView(
                     webViewRef?.loadUrl(home)
                 },
             ) {
-                Text("Home")
+                Text("Genius")
+            }
+            TextButton(
+                onClick = {
+                    val shazam = "https://www.shazam.com"
+                    addressText = shazam
+                    onUrlChange(shazam)
+                    webViewRef?.loadUrl(shazam)
+                },
+            ) {
+                Text("Shazam")
             }
         }
 

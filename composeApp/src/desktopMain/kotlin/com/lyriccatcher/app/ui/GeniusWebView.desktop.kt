@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.unit.dp
+import com.lyriccatcher.app.data.LyricsCleaner
 import java.awt.Desktop
 import java.net.URI
 
@@ -43,7 +44,7 @@ actual fun GeniusWebView(
             .padding(24.dp),
     ) {
         Text(
-            text = "Mode Web Genius (Desktop)",
+            text = "Mode Web Genius / Shazam (Desktop)",
             style = MaterialTheme.typography.headlineSmall,
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -85,11 +86,12 @@ actual fun GeniusWebView(
 
             OutlinedButton(
                 onClick = {
-                    val pasted = clipboard.getText()?.text?.trim().orEmpty()
+                    val pasted = LyricsCleaner.clean(clipboard.getText()?.text?.trim().orEmpty())
                     if (pasted.isBlank()) {
                         onCopyLyricsDirectly("", "Clipboard kosong. Salin lirik dari browser terlebih dahulu.")
                     } else {
-                        onLyricsExtracted("Lirik dari Web", "Genius", pasted, addressText)
+                        val src = if (addressText.contains("shazam.com", ignoreCase = true)) "Shazam" else "Genius"
+                        onLyricsExtracted("Lirik dari Web", src, pasted, addressText)
                     }
                 },
             ) {

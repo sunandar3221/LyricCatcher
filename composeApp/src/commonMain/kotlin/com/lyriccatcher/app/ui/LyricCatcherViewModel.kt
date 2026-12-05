@@ -1,6 +1,7 @@
 package com.lyriccatcher.app.ui
 
 import com.lyriccatcher.app.data.HtmlUtils
+import com.lyriccatcher.app.data.LyricsCleaner
 import com.lyriccatcher.app.data.LyricsRepository
 import com.lyriccatcher.app.model.LyricResult
 import com.lyriccatcher.app.model.LyricSource
@@ -62,13 +63,27 @@ class LyricCatcherViewModel(
             try {
                 val results = repository.search(query, _state.value.selectedSource)
                 if (results.isEmpty()) {
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            results = emptyList(),
-                            selectedResult = null,
-                            errorMessage = "Lirik tidak ditemukan. Coba kata kunci lain atau ganti sumber.",
-                        )
+                    val urlMatch = Regex("""https?://[^\s<>"]+""", RegexOption.IGNORE_CASE)
+                        .find(query)?.value
+                        ?.trimEnd('.', ',', ')', ']', ';', '!', '?')
+                    if (urlMatch != null) {
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                results = emptyList(),
+                                selectedResult = null,
+                            )
+                        }
+                        openWebView(urlMatch)
+                    } else {
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                results = emptyList(),
+                                selectedResult = null,
+                                errorMessage = "Lirik tidak ditemukan. Coba kata kunci lain atau ganti sumber.",
+                            )
+                        }
                     }
                 } else if (results.size == 1) {
                     val only = results.first()
@@ -197,13 +212,18 @@ class LyricCatcherViewModel(
     }
 
     fun onWebViewLyricsCaptured(title: String, artist: String, lyrics: String, url: String) {
-        val cleanLyrics = lyrics.trim()
+        val cleanLyrics = LyricsCleaner.clean(lyrics)
         if (cleanLyrics.isBlank()) return
+        val detectedSource = if (url.contains("shazam.com", ignoreCase = true)) {
+            LyricSource.SHAZAM
+        } else {
+            LyricSource.GENIUS
+        }
         val result = LyricResult(
-            id = "genius-webview-${url.hashCode()}",
-            title = title.ifBlank { "Lirik Genius" },
-            artist = artist.ifBlank { "Genius" },
-            source = LyricSource.GENIUS,
+            id = "${detectedSource.name.lowercase()}-webview-${url.hashCode()}",
+            title = title.ifBlank { "Lirik ${detectedSource.displayName}" },
+            artist = artist.ifBlank { detectedSource.displayName },
+            source = detectedSource,
             sourceUrl = url,
             plainLyrics = cleanLyrics,
         )
@@ -228,7 +248,7 @@ class LyricCatcherViewModel(
         val raw = if (_state.value.showSyncedLyrics && !result.syncedLyrics.isNullOrBlank()) {
             result.syncedLyrics
         } else {
-            result.plainLyrics
+            LyricsCleaner.clean(result.plainLyrics)
         }
         return raw.lines()
     }
