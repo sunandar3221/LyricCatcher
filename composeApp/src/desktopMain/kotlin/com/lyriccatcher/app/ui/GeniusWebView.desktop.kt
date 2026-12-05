@@ -31,7 +31,7 @@ actual fun GeniusWebView(
     onLyricsExtracted: (title: String, artist: String, lyrics: String, url: String) -> Unit,
     onCopyLyricsDirectly: (text: String, message: String) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     var addressText by remember(url) { mutableStateOf(url) }
     val clipboard = LocalClipboardManager.current
