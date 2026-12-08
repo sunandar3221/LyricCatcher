@@ -74,13 +74,34 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val saveLrc = rememberLrcSaver()
 
-    fun copyToClipboard(text: String, message: String) {
-        clipboard.setText(AnnotatedString(text))
+    fun showMessage(message: String) {
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
         }
+    }
+
+    fun copyToClipboard(text: String, message: String) {
+        clipboard.setText(AnnotatedString(text))
+        showMessage(message)
+    }
+
+    fun downloadCurrentLrc() {
+        val result = state.selectedResult ?: return
+        val fileName = viewModel.buildLrcFileName(result)
+        val (content, isSynced) = viewModel.buildLrcContent(result)
+        saveLrc(fileName, content)
+            .onSuccess { path ->
+                if (path.isNotBlank()) {
+                    val label = if (isSynced) "File .lrc (sinkron)" else "File .lrc"
+                    showMessage("$label tersimpan: $path")
+                }
+            }
+            .onFailure { err ->
+                showMessage("Gagal menyimpan .lrc: ${err.message ?: "Error"}")
+            }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -208,6 +229,7 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                                 "${state.selectedLines.size} baris lirik disalin!",
                             )
                         },
+                        onDownloadLrc = ::downloadCurrentLrc,
                         onToggleSelectionMode = viewModel::toggleSelectionMode,
                         onToggleLine = viewModel::toggleLineSelection,
                         onSelectAllLines = viewModel::selectAllLines,
@@ -255,6 +277,7 @@ fun LyricCatcherScreen(viewModel: LyricCatcherViewModel) {
                                 "${state.selectedLines.size} baris lirik disalin!",
                             )
                         },
+                        onDownloadLrc = ::downloadCurrentLrc,
                         onToggleSelectionMode = viewModel::toggleSelectionMode,
                         onToggleLine = viewModel::toggleLineSelection,
                         onSelectAllLines = viewModel::selectAllLines,
@@ -434,6 +457,7 @@ private fun SearchPane(
                                 add("$m:$s")
                             }
                             add(item.source.displayName)
+                            if (!item.syncedLyrics.isNullOrBlank()) add("LRC")
                         }
                         Text(
                             text = metaParts.joinToString(" • "),
@@ -472,6 +496,7 @@ private fun LyricsViewerPane(
     lines: List<String>,
     onCopyAll: () -> Unit,
     onCopySelected: () -> Unit,
+    onDownloadLrc: () -> Unit,
     onToggleSelectionMode: () -> Unit,
     onToggleLine: (Int) -> Unit,
     onSelectAllLines: () -> Unit,
@@ -531,6 +556,12 @@ private fun LyricsViewerPane(
                 Icon(AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Salin Semua")
+            }
+
+            OutlinedButton(onClick = onDownloadLrc) {
+                Icon(AppIcons.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Unduh .lrc")
             }
 
             OutlinedButton(onClick = onToggleSelectionMode) {

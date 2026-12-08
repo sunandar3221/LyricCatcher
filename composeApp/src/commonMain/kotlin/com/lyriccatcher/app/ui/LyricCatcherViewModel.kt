@@ -268,4 +268,30 @@ class LyricCatcherViewModel(
             body
         }
     }
+
+    fun buildLrcFileName(result: LyricResult): String {
+        val raw = "${result.artist} - ${result.title}"
+            .replace(Regex("""[\\/:*?"<>|]"""), "_")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .ifBlank { "lyrics" }
+        return "$raw.lrc"
+    }
+
+    fun buildLrcContent(result: LyricResult): Pair<String, Boolean> {
+        val header = buildList {
+            add("[ti:${result.title}]")
+            add("[ar:${result.artist}]")
+            result.album?.takeIf { it.isNotBlank() }?.let { add("[al:$it]") }
+            add("[by:LyricCatcher]")
+        }.joinToString("\n")
+
+        val synced = result.syncedLyrics?.trim()
+        return if (!synced.isNullOrBlank()) {
+            "$header\n\n$synced\n" to true
+        } else {
+            val plain = LyricsCleaner.clean(result.plainLyrics)
+            "$header\n\n$plain\n" to false
+        }
+    }
 }

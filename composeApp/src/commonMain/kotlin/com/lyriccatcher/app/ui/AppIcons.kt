@@ -111,6 +111,26 @@ object AppIcons {
         }
     }
 
+    val Download: ImageVector by lazy {
+        icon("Download") {
+            moveTo(5f, 20f)
+            horizontalLineToRelative(14f)
+            verticalLineToRelative(-2f)
+            horizontalLineTo(5f)
+            verticalLineToRelative(2f)
+            close()
+            moveTo(19f, 9f)
+            horizontalLineToRelative(-4f)
+            verticalLineTo(3f)
+            horizontalLineTo(9f)
+            verticalLineToRelative(6f)
+            horizontalLineTo(5f)
+            lineToRelative(7f, 7f)
+            lineToRelative(7f, -7f)
+            close()
+        }
+    }
+
     val CheckBoxOutlineBlank: ImageVector by lazy {
         icon("CheckBoxOutlineBlank") {
             moveTo(19f, 5f)
